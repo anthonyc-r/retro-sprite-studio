@@ -75,7 +75,7 @@ pnpm build
 pnpm preview
 ```
 
-`dist/` is a static website. Deploy its contents to a static host such as Cloudflare Pages, Netlify, GitHub Pages, or Vercel. No server runtime or API keys are required. `base: './'` supports hosting under a subdirectory. This repository has not been deployed.
+`dist/` is a static website. Deploy its contents to a static host such as Cloudflare Pages, Netlify, GitHub Pages, or Vercel. No server runtime or API keys are required. `base: './'` supports hosting under a subdirectory. Live at https://sprite.tonyo.tech. See DEPLOYMENT.md for server details.
 
 The stylesheet currently requests Google Fonts; the app uses system fallbacks when offline. Models are never sent to Google or another service.
 
