@@ -22,7 +22,7 @@ export function spriteKitSource(name: string, count: number, size: number): stri
 func makeRetroSprite() -> SKSpriteNode {
     let atlas = SKTextureAtlas(named: "${name}")
     let textures = (0..<${count}).map { index -> SKTexture in
-        let name = String(format: "frame_%05d", index)
+        let name = String(format: "${name}_%04d", index)
         let texture = atlas.textureNamed(name)
         texture.filteringMode = .nearest
         return texture

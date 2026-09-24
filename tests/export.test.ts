@@ -17,7 +17,7 @@ test('uses safe filenames and numeric texture ordering', () => {
   assert.equal(safeName('../../my farmer.glb'), 'my_farmer');
   const source = spriteKitSource('Farmer', 6, 512);
   assert.ok(source.includes('0..<6'));
-  assert.ok(source.includes('frame_%05d'));
+  assert.ok(source.includes('Farmer_%04d'));
   assert.ok(source.includes('filteringMode = .nearest'));
   assert.ok(source.includes('1.0 / 3.0'));
 });

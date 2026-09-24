@@ -33,8 +33,16 @@ label { display:block; color:#bbc5c9; font-size:14px; margin-bottom:8px; }
 .model-info strong { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; font-weight:400; }
 .model-dot { width:6px; height:6px; border-radius:50%; background:var(--lime); flex-shrink:0; }
 .text-button { margin-left:auto; border:0; padding:0; background:none; font-size:12px; color:var(--lime); white-space:nowrap; }
-select, input[type=number] { width:100%; background:#111b1f; color:#e1e7e8; border:1px solid #3a484e; border-radius:5px; padding:10px; font-size:14px; min-height:40px; }
+select, input[type=number], input[type=text] { width:100%; background:#111b1f; color:#e1e7e8; border:1px solid #3a484e; border-radius:5px; padding:10px; font-size:14px; min-height:40px; }
 .hint { color:var(--muted); font-size:12px; line-height:1.7; margin:10px 0 0; }
+.lighting-hint { margin-bottom:18px; }
+.palette-heading { display:flex; justify-content:space-between; color:#bbc5c9; font-size:14px; }
+.palette-heading span:last-child { color:var(--muted); font-size:12px; }
+.swatches { display:grid; grid-template-columns:repeat(13,1fr); gap:3px; margin-top:10px; }
+.swatches span { aspect-ratio:1; border-radius:2px; }
+.viewport-header>div:first-child { min-width:0; }
+.viewport-header h2 { overflow-wrap:anywhere; }
+.viewport-tags { flex-shrink:0; margin-left:12px; }
 .range-label { display:flex; align-items:center; justify-content:space-between; margin-top:19px; }
 .range-label label { margin:0; }
 output { font-variant-numeric:tabular-nums; font-size:12px; color:var(--lime); }
@@ -79,3 +87,5 @@ canvas { display:block; width:auto; height:100%; max-width:100%; aspect-ratio:1;
 @media(max-width:1050px) { .topbar { padding:0 20px; } .tag { display:none; } main { grid-template-columns:260px minmax(0,1fr); } .sidebar { padding:24px 18px; } .workspace { padding:24px 20px; } .export-panel { grid-template-columns:1fr;gap:12px; } .export-panel p { margin:8px 0; } .export-panel p br { display:none; } .transport { flex-wrap:wrap; } .transport .check { margin-left:50px; } }
 @media(max-width:700px) { .topbar { height:auto;min-height:76px;padding:18px;flex-wrap:wrap;gap:8px; } .privacy { font-size:12px; } main { display:flex;flex-direction:column; } .sidebar { order:2;border:0;border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px; } section+section { margin:0;padding:0;border:0; } .workspace { padding:20px 16px; } .stage { height:90vw;min-height:280px;max-height:none; } .viewport-tags span:first-child { display:none; } .export-panel { grid-template-columns:1fr; } .export-panel h2 { font-size:22px; } }
 @media(max-width:420px) { .sidebar { display:block; } section+section { margin-top:24px;padding-top:20px;border-top:1px solid var(--line); } h1 { font-size:19px; } .export-fields { grid-template-columns:1.3fr 1fr 1fr; } }
+
+#exportNameHint { overflow-wrap:anywhere; margin-bottom:14px; }

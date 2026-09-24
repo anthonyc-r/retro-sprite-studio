@@ -3,8 +3,10 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { buildPalette, SPRITE_PALETTE, PIXEL_ART_DEFAULTS, pixelArtFragment, validateArtPixels, type PixelArtSettings } from './pixel-art';
 
-export interface Look { resolution: number; levels: number; dither: number; outline: boolean; palette: number; exposure: number }
+export interface Look extends PixelArtSettings { resolution: number; outline: boolean; exposure: number }
+type MaterialSet = THREE.Material | THREE.Material[];
 export class Studio {
   renderer: THREE.WebGLRenderer;
   scene = new THREE.Scene();
@@ -19,9 +21,26 @@ export class Studio {
   playing = true;
   stepped = true;
   exporting = false;
-  look: Look = { resolution: 64, levels: 6, dither: 0.2, outline: false, palette: 0, exposure: 1.15 };
+  look: Look = { resolution: 64, outline: true, exposure: 1, ...PIXEL_ART_DEFAULTS };
+  private paletteKey = '';
+  private paletteData = buildPalette();
+  get palette() { this.updatePalette(); return this.paletteData.palette; }
+  private updatePalette() {
+    const key = [this.look.paletteSize, this.look.saturation, this.look.warmth].join(',');
+    if (key === this.paletteKey) return;
+    this.paletteKey = key;
+    this.paletteData = buildPalette(this.look.paletteSize, this.look.saturation, this.look.warmth);
+    this.shader.uniforms.mappedColors.value = this.paletteData.mapped.map(hex => new THREE.Vector3(
+      parseInt(hex.slice(1, 3), 16) / 255, parseInt(hex.slice(3, 5), 16) / 255, parseInt(hex.slice(5, 7), 16) / 255));
+  }
+  private originalMaterials = new Map<THREE.Mesh, MaterialSet>();
+  private artMaterials = new Map<THREE.Mesh, { color: MaterialSet; normal: MaterialSet }>();
+  private materialCache = new Map<THREE.Material, { color: THREE.MeshBasicMaterial; normal: THREE.MeshBasicMaterial }>();
   private target = new THREE.WebGLRenderTarget(64, 64, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: true });
+  private geometryTarget = new THREE.WebGLRenderTarget(64, 64, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: true });
+  private artTarget = new THREE.WebGLRenderTarget(64, 64, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false });
   private postScene = new THREE.Scene();
+  private displayScene = new THREE.Scene();
   private postCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   private shader: THREE.ShaderMaterial;
   private bounds = new THREE.Box3();
@@ -40,61 +59,33 @@ export class Studio {
     this.controls.enableDamping = false;
     this.controls.minZoom = 0.1;
     this.controls.maxZoom = 20;
-    this.scene.add(new THREE.HemisphereLight(0xffffff, 0x586273, 2.2));
-    const light = new THREE.DirectionalLight(0xffeed6, 3);
-    light.position.set(-3, 6, 5);
-    this.scene.add(light);
     this.scene.add(this.model);
+    this.geometryTarget.depthTexture = new THREE.DepthTexture(64, 64, THREE.UnsignedIntType);
     this.shader = new THREE.ShaderMaterial({
       depthTest: false, depthWrite: false, transparent: false,
       uniforms: {
-        source: { value: this.target.texture }, resolution: { value: 64 }, levels: { value: 6 },
-        dither: { value: 0.2 }, outline: { value: false }, palette: { value: 0 }, exposure: { value: 1.15 },
+        source: { value: this.target.texture }, geometry: { value: this.geometryTarget.texture },
+        depth: { value: this.geometryTarget.depthTexture },
+        // Vector3 deliberately bypasses Three.Color's automatic sRGB-to-linear conversion.
+        colors: { value: SPRITE_PALETTE.map(hex => new THREE.Vector3(
+          parseInt(hex.slice(1, 3), 16) / 255, parseInt(hex.slice(3, 5), 16) / 255, parseInt(hex.slice(5, 7), 16) / 255)) },
+        mappedColors: { value: [] },
+        resolution: { value: 64 }, exposure: { value: 1 }, outline: { value: true },
+        simplify: { value: this.look.simplify }, shadeBands: { value: this.look.shadeBands },
+        ink: { value: this.look.ink }, depthScale: { value: 30 },
       },
-      vertexShader: `varying vec2 uv0; void main() { uv0=uv; gl_Position=vec4(position.xy,0.,1.); }`,
-      fragmentShader: `
-        precision highp float;
-        uniform sampler2D source;
-        uniform float resolution, levels, dither, exposure;
-        uniform bool outline;
-        uniform int palette;
-        varying vec2 uv0;
-        float bayer(vec2 p) {
-          vec2 a=mod(floor(p),2.); vec2 b=mod(floor(p/2.),2.);
-          float x=2.*a.x+3.*a.y-4.*a.x*a.y;
-          float y=2.*b.x+3.*b.y-4.*b.x*b.y;
-          return (4.*x+y)/16.-.46875;
-        }
-        vec3 ramp(float x) {
-          if (x<.25) return vec3(.08,.15,.14);
-          if (x<.5) return vec3(.22,.35,.24);
-          if (x<.75) return vec3(.51,.65,.34);
-          return vec3(.83,.91,.57);
-        }
-        void main() {
-          vec2 p=floor(uv0*resolution);
-          vec2 uv=(p+.5)/resolution;
-          vec4 c=texture2D(source,uv);
-          if(c.a<.5) {
-            float edge=0.;
-            if(outline) {
-              vec2 d=vec2(1./resolution,0.);
-              edge=max(max(texture2D(source,uv+d).a,texture2D(source,uv-d).a),
-                       max(texture2D(source,uv+d.yx).a,texture2D(source,uv-d.yx).a));
-            }
-            gl_FragColor=edge>.5?vec4(.06,.07,.09,1.):vec4(0.); return;
-          }
-          vec3 col=pow(clamp(c.rgb*exposure,0.,1.),vec3(1./2.2));
-          float noise=bayer(p)*dither;
-          if(palette==2) col=ramp(clamp(dot(col,vec3(.2126,.7152,.0722))+noise*.25,0.,1.));
-          else {
-            if(palette==1) col=mix(vec3(dot(col,vec3(.3,.59,.11))),col,.8)*vec3(1.05,1.,.88);
-            col=floor(clamp(col+noise/(levels-1.),0.,1.)*(levels-1.)+.5)/(levels-1.);
-          }
-          gl_FragColor=vec4(col,1.);
-        }`,
+      vertexShader: 'varying vec2 uv0; void main() { uv0=uv; gl_Position=vec4(position.xy,0.,1.); }',
+      fragmentShader: pixelArtFragment,
     });
-    this.postScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.shader));
+    const quad = new THREE.PlaneGeometry(2, 2);
+    this.postScene.add(new THREE.Mesh(quad, this.shader));
+    // Process each art pixel once, then present it unchanged at an integer export scale.
+    this.displayScene.add(new THREE.Mesh(quad, new THREE.ShaderMaterial({
+      depthTest: false, depthWrite: false,
+      uniforms: { source: { value: this.artTarget.texture } },
+      vertexShader: 'varying vec2 uv0; void main() { uv0=uv; gl_Position=vec4(position.xy,0.,1.); }',
+      fragmentShader: 'uniform sampler2D source; varying vec2 uv0; void main() { gl_FragColor=texture2D(source,uv0); }',
+    })));
     this.demo();
     this.raf = requestAnimationFrame(this.loop);
   }
@@ -118,14 +109,29 @@ export class Studio {
 
   render(size?: number) {
     if (size && this.renderer.domElement.width !== size) this.renderer.setSize(size, size, false);
-    if (this.target.width !== this.look.resolution) this.target.setSize(this.look.resolution, this.look.resolution);
-    for (const [key, value] of Object.entries(this.look)) this.shader.uniforms[key].value = value;
+    for (const target of [this.target, this.geometryTarget, this.artTarget]) {
+      if (target.width !== this.look.resolution) target.setSize(this.look.resolution, this.look.resolution);
+    }
+    for (const [key, value] of Object.entries(this.look)) if (this.shader.uniforms[key]) this.shader.uniforms[key].value = value;
+    this.updatePalette();
+    this.shader.uniforms.depthScale.value = (this.camera.far - this.camera.near) / this.radius;
     this.renderer.setRenderTarget(this.target);
     this.renderer.clear();
     this.renderer.render(this.scene, this.camera);
-    this.renderer.setRenderTarget(null);
+    try {
+      for (const [mesh, materials] of this.artMaterials) mesh.material = materials.normal;
+      this.renderer.setRenderTarget(this.geometryTarget);
+      this.renderer.clear();
+      this.renderer.render(this.scene, this.camera);
+    } finally {
+      for (const [mesh, materials] of this.artMaterials) mesh.material = materials.color;
+    }
+    this.renderer.setRenderTarget(this.artTarget);
     this.renderer.clear();
     this.renderer.render(this.postScene, this.postCamera);
+    this.renderer.setRenderTarget(null);
+    this.renderer.clear();
+    this.renderer.render(this.displayScene, this.postCamera);
   }
 
   async load(buffer: ArrayBuffer) {
@@ -144,19 +150,39 @@ export class Studio {
     } finally { draco.dispose(); }
   }
 
+  validateFrame() {
+    const pixels = new Uint8Array(this.artTarget.width * this.artTarget.height * 4);
+    this.renderer.readRenderTargetPixels(this.artTarget, 0, 0, this.artTarget.width, this.artTarget.height, pixels);
+    validateArtPixels(pixels, this.palette);
+    return pixels;
+  }
+
   private disposeModel() {
     this.mixer.stopAllAction();
     this.mixer.uncacheRoot(this.model);
     const textures = new Set<THREE.Texture>();
+    const materials = new Set<THREE.Material>();
+    for (const original of this.originalMaterials.values()) {
+      for (const material of Array.isArray(original) ? original : [original]) materials.add(material);
+    }
+    for (const variants of this.materialCache.values()) {
+      materials.add(variants.color); materials.add(variants.normal);
+    }
     this.model.traverse(object => {
       const mesh = object as THREE.Mesh;
       if (!mesh.isMesh) return;
       mesh.geometry.dispose();
       for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
-        for (const value of Object.values(material)) if (value instanceof THREE.Texture) textures.add(value);
-        material.dispose();
+        materials.add(material);
       }
     });
+    for (const material of materials) {
+      for (const value of Object.values(material)) if (value instanceof THREE.Texture) textures.add(value);
+      material.dispose();
+    }
+    this.originalMaterials.clear();
+    this.materialCache.clear();
+    this.artMaterials.clear();
     textures.forEach(texture => texture.dispose());
     this.scene.remove(this.model);
   }
@@ -165,9 +191,57 @@ export class Studio {
     this.disposeModel();
     this.model = root;
     this.scene.add(root);
+    root.traverse(object => {
+      const mesh = object as THREE.Mesh;
+      if (mesh.isMesh) this.originalMaterials.set(mesh, mesh.material);
+    });
+    this.prepareArtMaterials();
     this.mixer = new THREE.AnimationMixer(root);
     this.clips = clips.filter(clip => clip.duration > 0);
     this.selectClip(0);
+  }
+
+  private prepareArtMaterials() {
+    const prepare = (original: THREE.Material) => {
+      let cached = this.materialCache.get(original);
+      if (cached) return cached;
+      const source = original as THREE.MeshStandardMaterial;
+      const color = new THREE.MeshBasicMaterial({
+        color: source.color?.clone() ?? new THREE.Color(0xffffff), map: source.map ?? null,
+        alphaMap: source.alphaMap ?? null, alphaTest: original.alphaTest,
+        opacity: original.opacity, transparent: original.transparent, side: original.side,
+        vertexColors: original.vertexColors, depthWrite: original.depthWrite,
+      });
+      const normal = color.clone();
+      normal.transparent = false;
+      normal.depthWrite = true;
+      normal.onBeforeCompile = shader => {
+        // Keep Three's skinning, morphs, instancing, UV and cutout handling.
+        // Only replace the output with geometry normals (never texture normal maps).
+        shader.vertexShader = 'varying vec3 artNormal;\n' + shader.vertexShader
+          .replace('#if defined ( USE_ENVMAP ) || defined ( USE_SKINNING )', '#if 1')
+          .replace('#include <defaultnormal_vertex>', '#include <defaultnormal_vertex>\n artNormal = transformedNormal;');
+        shader.fragmentShader = 'varying vec3 artNormal;\n' + shader.fragmentShader
+          .replace('#include <opaque_fragment>', 'if(diffuseColor.a < 0.5) discard; gl_FragColor=vec4(normalize(artNormal)*(gl_FrontFacing?0.5:-0.5)+0.5,1.);')
+          .replace('#include <tonemapping_fragment>', '')
+          .replace('#include <colorspace_fragment>', '')
+          .replace('#include <fog_fragment>', '')
+          .replace('#include <premultiplied_alpha_fragment>', '')
+          .replace('#include <dithering_fragment>', '');
+      };
+      normal.customProgramCacheKey = () => 'pixel-art-geometry-v1';
+      cached = { color, normal };
+      this.materialCache.set(original, cached);
+      return cached;
+    };
+    for (const [mesh, original] of this.originalMaterials) {
+      const variants = Array.isArray(original) ? original.map(prepare) : prepare(original);
+      const materials = Array.isArray(variants)
+        ? { color: variants.map(v => v.color), normal: variants.map(v => v.normal) }
+        : variants;
+      this.artMaterials.set(mesh, materials);
+      mesh.material = materials.color;
+    }
   }
 
   selectClip(index: number) {
