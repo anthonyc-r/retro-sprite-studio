@@ -10,9 +10,9 @@ export const GIF_PALETTE = [[0, 0, 0], ...SPRITE_PALETTE.map(hex => [
 ])];
 
 
-// GIF delays are integer centiseconds. Alternating 330/340/330ms avoids drift.
-export function gifDelay(index: number): number {
-  return (Math.round((index + 1) * 100 / FPS) - Math.round(index * 100 / FPS)) * 10;
+// Round cumulative time to GIF centiseconds so frame delays do not accumulate drift.
+export function gifDelay(index: number, fps = FPS): number {
+  return (Math.round((index + 1) * 100 / fps) - Math.round(index * 100 / fps)) * 10;
 }
 
 export function indexedFrame(pixels: Uint8Array, grid: number, scale: number, palette: readonly string[] = SPRITE_PALETTE): Uint8Array {
@@ -37,7 +37,7 @@ export function indexedFrame(pixels: Uint8Array, grid: number, scale: number, pa
   return output;
 }
 
-export function createGif(grid: number, scale: number, palette: readonly string[] = SPRITE_PALETTE) {
+export function createGif(grid: number, scale: number, palette: readonly string[] = SPRITE_PALETTE, fps = FPS) {
   const colors = [[0, 0, 0], ...palette.map(hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)))];
   const encoder = GIFEncoder();
   let frame = 0;
@@ -45,7 +45,7 @@ export function createGif(grid: number, scale: number, palette: readonly string[
     addFrame(pixels: Uint8Array) {
       encoder.writeFrame(indexedFrame(pixels, grid, scale, palette), grid * scale, grid * scale, {
         palette: frame === 0 ? colors : undefined,
-        transparent: true, transparentIndex: 0, dispose: 2, repeat: 0, delay: gifDelay(frame),
+        transparent: true, transparentIndex: 0, dispose: 2, repeat: 0, delay: gifDelay(frame, fps),
       });
       frame++;
     },

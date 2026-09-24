@@ -20,6 +20,7 @@ export class Studio {
   time = 0;
   playing = true;
   stepped = true;
+  fps = 3;
   exporting = false;
   look: Look = { resolution: 64, outline: true, exposure: 1, ...PIXEL_ART_DEFAULTS };
   private paletteKey = '';
@@ -95,7 +96,7 @@ export class Studio {
     this.last = now;
     if (!this.exporting) {
       if (this.playing) this.time = (this.time + delta) % this.duration;
-      this.pose(this.stepped ? Math.floor(this.time * 3) / 3 : this.time);
+      this.pose(this.stepped ? Math.floor(this.time * this.fps) / this.fps : this.time);
       this.render();
       this.onTick(this.time);
     }

@@ -21,3 +21,13 @@ test('uses safe filenames and numeric texture ordering', () => {
   assert.ok(source.includes('filteringMode = .nearest'));
   assert.ok(source.includes('1.0 / 3.0'));
 });
+
+
+test('selected rate controls sampling and SpriteKit playback', () => {
+  for (const fps of [1, 6, 12, 24, 30]) {
+    const times = sampleTimes(0, 2, fps);
+    assert.equal(times.length, fps * 2);
+    assert.equal(times[1], 1 / fps);
+    assert.ok(spriteKitSource('Farmer', times.length, 512, fps).includes(`1.0 / ${fps}.0`));
+  }
+});

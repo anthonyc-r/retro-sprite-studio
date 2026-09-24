@@ -19,17 +19,17 @@ Open the local address printed by Vite. The built-in robot has wave and walk ani
 2. Select an animation clip. Skeletal, morph-target, and transform animation use Three.js's glTF animation system.
 3. Orbit, pan, and zoom the orthographic camera, or use Front / Side / ¾ view. **Fit whole animation** samples the clip's bounds to leave room for movement.
 4. Choose a palette limit (2, 4, 8, 12, 16, or 26 colors), adjust saturation and warmth, then set the pixel grid, texture simplification, two or three shading bands, overlap lines, and optional silhouette outline.
-5. Preview at 3 fps or switch to smooth motion. Pause and scrub to inspect individual poses.
-6. Enter an export **Name** (used for files, atlas, and frame names), then choose **SpriteKit**, **Animated GIF**, or **Zipped PNGs**, an integer output scale, and animation range, then export.
+5. Preview at the selected frame rate (3 fps by default) or switch to smooth motion. Pause and scrub to inspect individual poses.
+6. Enter an export **Name** (used for files, atlas, and frame names), then choose **SpriteKit**, **Animated GIF**, or **Zipped PNGs**, a frame rate (1–30 fps), an integer output scale, and animation range, then export.
 
-GIF export downloads a looping, transparent `.gif` with the exact studio palette and nearest-neighbor enlargement. GIF stores timing in centiseconds, so frame delays alternate 330/340/330 ms to average 3 fps without accumulating drift. Frames restore the transparent background to avoid animation trails.
+GIF export downloads a looping, transparent `.gif` with the exact studio palette and nearest-neighbor enlargement. GIF stores timing in centiseconds, so cumulative frame times are rounded to the nearest centisecond to avoid drift (e.g. 330/340/330 ms at 3 fps). Frames restore the transparent background to avoid animation trails.
 
-Zipped PNGs downloads a ZIP containing only a named folder of transparent frames, e.g. `Farmer/Farmer_0000.png`. Frames use the selected range, camera, palette, and output size, sampled at 3 fps.
+Zipped PNGs downloads a ZIP containing only a named folder of transparent frames, e.g. `Farmer/Farmer_0000.png`. Frames use the selected range, camera, palette, and output size, sampled at the selected frame rate.
 
 SpriteKit export downloads a ZIP containing:
 
 - `Name.atlas/Name_0000.png`, etc.: transparent, untrimmed square PNGs with fixed framing.
-- `Name.swift`: SpriteKit loading and looping playback at 3 fps, using nearest texture filtering.
+- `Name.swift`: SpriteKit loading and looping playback at the selected frame rate, using nearest texture filtering.
 - `Name.json`: sample times, camera, rendering settings, canvas size, and anchor point.
 - `Name_README.txt`: import instructions.
 
@@ -58,8 +58,8 @@ All frames use the same camera and full canvas. No per-frame cropping or recente
 
 ## Timing and limits
 
-- Sampling is at `start + frameIndex / 3`, excluding the selected range end.
-- A partial final interval rounds up to a full 1/3-second frame. The manifest records both source range and exported playback duration.
+- Sampling is at `start + frameIndex / fps`, excluding the selected range end.
+- A partial final interval rounds up to a full frame at the selected rate. The manifest records both source range and exported playback duration.
 - Static models export one frame.
 - Limits: 150 MB input, 360 frames, 2048-pixel maximum side, and 100 million total exported pixels.
 - Draco and Meshopt compressed meshes are supported. Draco decoders are bundled locally under `public/draco`; model parsing cannot fetch external texture or buffer URLs.

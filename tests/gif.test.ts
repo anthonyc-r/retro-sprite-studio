@@ -55,3 +55,14 @@ test('GIF uses a custom reduced palette without replacing its colors', () => {
   reader.decodeAndBlitFrameRGBA(0, decoded);
   assert.deepEqual([...decoded], [18, 52, 86, 255]);
 });
+
+
+test('GIF encodes the chosen frame rate without cumulative timing drift', () => {
+  for (const fps of [1, 6, 12, 24, 30]) {
+    const gif = createGif(1, 1, ['#123456'], fps);
+    for (let i = 0; i < fps; i++) gif.addFrame(new Uint8Array([18,52,86,255]));
+    const reader = new GifReader(gif.finish());
+    assert.equal(reader.numFrames(), fps);
+    assert.equal(Array.from({length:fps}, (_, i) => reader.frameInfo(i).delay).reduce((a,b) => a+b), 100);
+  }
+});

@@ -14,7 +14,7 @@ export function safeName(value: string): string {
   return value.replace(/\.[^.]+$/, '').replace(/[^a-zA-Z0-9_-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 64) || 'Sprite';
 }
 
-export function spriteKitSource(name: string, count: number, size: number): string {
+export function spriteKitSource(name: string, count: number, size: number, fps = FPS): string {
   return `import SpriteKit
 
 // Add ${name}.atlas to your Xcode target. Keep the fixed canvas for stable alignment.
@@ -30,7 +30,7 @@ func makeRetroSprite() -> SKSpriteNode {
     let sprite = SKSpriteNode(texture: textures[0])
     sprite.size = CGSize(width: ${size}, height: ${size})
     sprite.anchorPoint = CGPoint(x: 0.5, y: 0.5)
-    sprite.run(.repeatForever(.animate(with: textures, timePerFrame: 1.0 / ${FPS}.0)))
+    sprite.run(.repeatForever(.animate(with: textures, timePerFrame: 1.0 / ${fps}.0)))
     return sprite
 }
 `;

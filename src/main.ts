@@ -1,7 +1,7 @@
 import './style.css';
 import { Studio } from './engine';
 import { SPRITE_PALETTE } from './pixel-art';
-import { FPS, sampleTimes, safeName, spriteKitSource } from './export';
+import { sampleTimes, safeName, spriteKitSource } from './export';
 import { zip, strToU8 } from 'fflate';
 import { createGif } from './gif';
 
@@ -41,9 +41,9 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
     <div class="workspace">
       <div class="viewport-header"><div><span class="eyebrow">LIVE VIEWPORT</span><h2 id="viewTitle">Studio robot</h2></div><div class="viewport-tags"><span>ORTHOGRAPHIC</span><span id="gridTag">64 PX</span></div></div>
       <div class="stage" id="stage"><canvas id="viewport" aria-label="Interactive 3D model preview. Drag to orbit, scroll to zoom, or use the camera buttons." tabindex="0"></canvas><span class="stage-corner top-left"></span><span class="stage-corner bottom-right"></span><span class="stage-label">TRANSPARENT CANVAS</span></div>
-      <div class="transport"><button id="play" aria-label="Pause animation">Ⅱ</button><input type="range" id="timeline" aria-label="Animation time" min="0" max="2" step="0.001" value="0" /><output id="time">0.00 / 2.00 s</output><label class="check"><input type="checkbox" id="stepped" checked /> Preview at 3 fps</label></div>
+      <div class="transport"><button id="play" aria-label="Pause animation">Ⅱ</button><input type="range" id="timeline" aria-label="Animation time" min="0" max="2" step="0.001" value="0" /><output id="time">0.00 / 2.00 s</output><label class="check"><input type="checkbox" id="stepped" checked /> <span id="previewRate">Preview at 3 fps</span></label></div>
       <div class="export-panel"><div><span class="eyebrow">ANIMATION EXPORT</span><h2>From model to sprite.</h2><p id="exportDescription">Transparent PNG sequence, texture atlas folder, and Swift playback code.</p></div>
-        <div class="export-settings"><label for="exportName">Name</label><input id="exportName" type="text" maxlength="100" placeholder="My sprite" autocomplete="off" aria-describedby="exportNameHint" /><p class="hint" id="exportNameHint"></p><label for="exportFormat">Export format</label><select id="exportFormat"><option value="spritekit">SpriteKit · PNG atlas + Swift (.zip)</option><option value="gif">Animated GIF (.gif)</option><option value="pngs">Zipped PNGs (.zip)</option></select><div class="export-fields"><div><label for="outputSize">Output size</label><select id="outputSize"><option value="4">4× · 256 px</option><option value="8" selected>8× · 512 px</option><option value="16">16× · 1024 px</option></select></div><div><label for="rangeStart">Start (s)</label><input type="number" id="rangeStart" min="0" step="0.01" value="0" /></div><div><label for="rangeEnd">End (s)</label><input type="number" id="rangeEnd" min="0" step="0.01" value="2" /></div></div>
+        <div class="export-settings"><label for="exportName">Name</label><input id="exportName" type="text" maxlength="100" placeholder="My sprite" autocomplete="off" aria-describedby="exportNameHint" /><p class="hint" id="exportNameHint"></p><label for="exportFormat">Export format</label><select id="exportFormat"><option value="spritekit">SpriteKit · PNG atlas + Swift (.zip)</option><option value="gif">Animated GIF (.gif)</option><option value="pngs">Zipped PNGs (.zip)</option></select><label for="fps">Frame rate</label><select id="fps"><option value="1">1 fps</option><option value="2">2 fps</option><option value="3" selected>3 fps</option><option value="4">4 fps</option><option value="6">6 fps</option><option value="8">8 fps</option><option value="10">10 fps</option><option value="12">12 fps</option><option value="15">15 fps</option><option value="24">24 fps</option><option value="25">25 fps</option><option value="30">30 fps</option></select><div class="export-fields"><div><label for="outputSize">Output size</label><select id="outputSize"><option value="4">4× · 256 px</option><option value="8" selected>8× · 512 px</option><option value="16">16× · 1024 px</option></select></div><div><label for="rangeStart">Start (s)</label><input type="number" id="rangeStart" min="0" step="0.01" value="0" /></div><div><label for="rangeEnd">End (s)</label><input type="number" id="rangeEnd" min="0" step="0.01" value="2" /></div></div>
           <div class="export-summary"><span id="exportSummary">6 frames · 3 fps · 512 × 512</span><span id="exportType">PNG + SWIFT</span></div>
           <button id="export" class="primary">Export animation <span aria-hidden="true">↗</span></button><button id="cancel" hidden>Cancel export</button>
         </div>
@@ -76,14 +76,14 @@ function exportTimes() {
   if (!studio.clips.length) return [0];
   const start = Number(input('rangeStart').value), end = Number(input('rangeEnd').value);
   if (end > studio.duration + 1e-6) throw new Error('The export range extends beyond the selected clip.');
-  return sampleTimes(start, end);
+  return sampleTimes(start, end, studio.fps);
 }
 function updateExport() {
   const gif = select('exportFormat').value === 'gif';
   const pngs = select('exportFormat').value === 'pngs';
   $('exportDescription').textContent = gif
     ? 'Looping GIF with transparent background and crisp palette colors. Same camera. Same look.'
-    : pngs ? 'Transparent PNG sequence in a named folder. Same camera, palette, and 3 fps sampling.'
+    : pngs ? 'Transparent PNG sequence in a named folder. Same camera, palette, and selected frame rate.'
     : 'Transparent PNG sequence, texture atlas folder, and Swift playback code. Same camera. Same look.';
   const name = exportName();
   $('exportNameHint').textContent = gif ? `${name}.gif` : `${name}.zip → ${name}${pngs ? '' : '.atlas'} / ${name}_0000.png`;
@@ -101,7 +101,7 @@ function updateExport() {
     const size = outputSize();
     // Avoid queuing hundreds of very large RGBA images in a browser tab.
     if (count * size * size > 100_000_000) throw new Error('Reduce the output size or animation range (100 megapixel export limit).');
-    $('exportSummary').textContent = `${count} frame${count !== 1 ? 's' : ''} · ${FPS} fps · ${size} × ${size}`;
+    $('exportSummary').textContent = `${count} frame${count !== 1 ? 's' : ''} · ${studio.fps} fps · ${size} × ${size}`;
     $<HTMLButtonElement>('export').disabled = busy;
   } catch (error) {
     $('exportSummary').textContent = (error as Error).message;
@@ -192,6 +192,11 @@ studio.onTick = time => {
   input('timeline').value = String(time);
   $('time').textContent = `${time.toFixed(2)} / ${studio.duration.toFixed(2)} s`;
 };
+select('fps').addEventListener('input', () => {
+  studio.fps = Number(select('fps').value);
+  $('previewRate').textContent = `Preview at ${studio.fps} fps`;
+  updateExport();
+});
 input('exportName').addEventListener('input', () => { customExportName = !!input('exportName').value.trim(); updateExport(); });
 for (const id of ['exportFormat', 'outputSize', 'rangeStart', 'rangeEnd']) $(id).addEventListener('input', updateExport);
 
@@ -219,12 +224,12 @@ $('export').addEventListener('click', async () => {
   $('cancel').hidden = false;
   try {
     const files: Record<string, Uint8Array> = {};
-    const gif = isGif ? createGif(studio.look.resolution, Number(select('outputSize').value), studio.palette) : undefined;
+    const gif = isGif ? createGif(studio.look.resolution, Number(select('outputSize').value), studio.palette, studio.fps) : undefined;
     const manifest = {
-      name, fps: FPS, frameCount: times.length, canvas: { width: size, height: size },
+      name, fps: studio.fps, frameCount: times.length, canvas: { width: size, height: size },
       sourceClip: studio.clips[studio.clipIndex]?.name || null, sourceDuration: studio.duration,
       start: times[0], end: studio.clips.length ? Number(input('rangeEnd').value) : 0,
-      playbackDuration: times.length / FPS, anchorPoint: { x: 0.5, y: 0.5 },
+      playbackDuration: times.length / studio.fps, anchorPoint: { x: 0.5, y: 0.5 },
       camera: studio.cameraData(), look: { ...studio.look }, renderer: 'pixel-art-v1', palette: [...studio.palette],
       frames: times.map((time, i) => ({ file: `${name}_${String(i).padStart(4, '0')}.png`, time })),
     };
@@ -241,19 +246,19 @@ $('export').addEventListener('click', async () => {
     if (cancel) throw new Error('Export cancelled.');
     if (gif) {
       download(new Blob([gif.finish() as BlobPart], { type: 'image/gif' }), `${name}.gif`);
-      status(`Exported looping GIF: ${times.length} frame${times.length !== 1 ? 's' : ''}, ${size} × ${size}, 3 fps with transparent background.`);
+      status(`Exported looping GIF: ${times.length} frame${times.length !== 1 ? 's' : ''}, ${size} × ${size}, ${studio.fps} fps with transparent background.`);
       return;
     }
     if (!isPngs) {
     files[`${name}.json`] = strToU8(JSON.stringify(manifest, null, 2));
-    files[`${name}.swift`] = strToU8(spriteKitSource(name, times.length, size));
-    files[`${name}_README.txt`] = strToU8(`Retro Sprite Studio\n\nAdd ${name}.atlas to your Xcode project and ensure target membership is enabled. Use ${name}.swift to create the sprite.\n\nFrames are sampled at 3 fps, starting at the selected range start. The range end is exclusive. A partial final interval is rounded up to one full frame. PNGs are not trimmed, so the camera and anchor remain constant. Texture filtering should be nearest.\n\nCamera and rendering settings are recorded in ${name}.json.\n`);
+    files[`${name}.swift`] = strToU8(spriteKitSource(name, times.length, size, studio.fps));
+    files[`${name}_README.txt`] = strToU8(`Retro Sprite Studio\n\nAdd ${name}.atlas to your Xcode project and ensure target membership is enabled. Use ${name}.swift to create the sprite.\n\nFrames are sampled at ${studio.fps} fps, starting at the selected range start. The range end is exclusive. A partial final interval is rounded up to one full frame. PNGs are not trimmed, so the camera and anchor remain constant. Texture filtering should be nearest.\n\nCamera and rendering settings are recorded in ${name}.json.\n`);
     }
     status(isPngs ? 'Packaging PNG sequence…' : 'Packaging atlas and Swift code…');
     const bytes = await zipFiles(files);
     if (cancel) throw new Error('Export cancelled.');
     download(new Blob([bytes as BlobPart], { type: 'application/zip' }), `${name}.zip`);
-    status(`Exported ${times.length} transparent frame${times.length !== 1 ? 's' : ''} at ${FPS} fps.${isPngs ? ` PNGs are in the ${name} folder inside the ZIP.` : ' Add the .atlas folder to your Xcode target.'}`);
+    status(`Exported ${times.length} transparent frame${times.length !== 1 ? 's' : ''} at ${studio.fps} fps.${isPngs ? ` PNGs are in the ${name} folder inside the ZIP.` : ' Add the .atlas folder to your Xcode target.'}`);
   } catch (error) { status((error as Error).message, !cancel); }
   finally {
     studio.time = oldTime; studio.pose(oldTime); studio.render(oldSize);
